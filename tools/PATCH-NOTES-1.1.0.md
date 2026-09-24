@@ -50,8 +50,8 @@ retry/fallback chain; pnpm install output keeps resetting the timer.
 
 ## 安装方式 A：完整安装器（推荐）/ Full installer (recommended)
 
-下载 Release 附件 `DSH Desktop-1.1.0-setup.exe`（NSIS）覆盖安装，或使用
-`DSH Desktop-1.1.0-portable.exe`（便携版）。配置与 WSL2 内运行时不受影响。
+下载 Release 附件 `DSH.Desktop-1.1.0-setup.exe`（NSIS）覆盖安装，或使用
+`DSH.Desktop-1.1.0-portable.exe`（便携版）。配置与 WSL2 内运行时不受影响。
 
 ## 安装方式 B：asar 原地补丁（无需重装）/ In-place patch
 
