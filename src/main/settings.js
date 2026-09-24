@@ -17,6 +17,7 @@ const DEFAULTS = {
   extraArgs: '',                 // extra `dsh web` args, shlex-split
   extraEnv: {},                  // extra env for the dsh process (K -> V)
   autoRestart: true,
+  safeFallback: true,           // after retries fail, degrade once to safe mode (pure dsh)
   lang: 'zh'
 };
 

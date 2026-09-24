@@ -16,6 +16,7 @@
       </div>
     </div>
     <div class="header-right">
+      <span id="safe-pill" class="pill safe hidden">安全模式</span>
       <span id="phase-pill" class="pill">初始化</span>
       <a id="url-link" class="url hidden" href="#">—</a>
     </div>
@@ -46,9 +47,11 @@
         <div class="card"><div class="card-k">pnpm</div><div class="card-v" id="v-pnpm">—</div></div>
       </div>
       <div id="need-wsl-box" class="notice hidden"></div>
+      <div id="safe-mode-box" class="notice safe hidden"></div>
       <div class="actions">
         <button id="btn-retry" class="btn">重试 / Retry</button>
         <button id="btn-restart" class="btn">重启服务器 / Restart</button>
+        <button id="btn-safe-restart" class="btn">安全模式重启 / Safe restart</button>
         <button id="btn-open-main" class="btn primary">打开主窗口 / Main window</button>
         <button id="btn-open-browser" class="btn">在浏览器打开</button>
         <button id="btn-shell" class="btn">WSL 终端</button>
@@ -95,6 +98,9 @@
         </label>
         <label class="check">
           <input id="s-autorestart" type="checkbox" /> 服务器异常退出时自动重启（最多 3 次）
+        </label>
+        <label class="check">
+          <input id="s-safefallback" type="checkbox" /> 自动重试用尽后降级至安全模式（纯净 DSH；需开启自动重启）
         </label>
       </div>
       <div class="actions">

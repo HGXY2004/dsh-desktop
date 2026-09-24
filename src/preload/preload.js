@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('dshDesktop', {
   saveSettings: (patch) => ipcRenderer.invoke('settings:save', patch),
   listDistros: () => ipcRenderer.invoke('distros:list'),
   runBootstrap: () => ipcRenderer.invoke('bootstrap:run'),
-  restartServer: () => ipcRenderer.invoke('server:restart'),
+  restartServer: (opts) => ipcRenderer.invoke('server:restart', opts),
   stopServer: () => ipcRenderer.invoke('server:stop'),
   runPlugin: (argsLine) => ipcRenderer.invoke('plugin:run', argsLine),
   runDsh: (argsLine) => ipcRenderer.invoke('dsh:run', argsLine),

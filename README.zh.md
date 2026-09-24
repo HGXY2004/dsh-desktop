@@ -77,6 +77,28 @@ dsh 自身的配置层叠在 **配置** 标签页直接编辑（也可用任意�
 
 `dsh.profile.bundles → profiles/web/cordis.patch.yml → ~/.dsh/cordis.patch.yml → --patch`
 
+## 安全模式与自动降级（1.1.0+）
+
+当正常启动因用户插件 / 额外参数 / 环境变量出问题时，DSH Desktop 可以降级为**安全模式**：以专用纯净 profile `desktop-safe` 启动 dsh（首次使用时由内置 web 模板自动初始化，之后幂等复用）。
+
+| 维度 | 正常模式 | 安全模式 |
+|---|---|---|
+| profile | `web`（含你安装的全部插件层） | `desktop-safe`（仅官方 `dsh-base` + `dsh-web-app` bundles） |
+| profile patch 层 | `profiles/web/cordis.patch.yml` | `profiles/desktop-safe/cordis.patch.yml`（初始为空） |
+| 额外参数 / 额外环境变量 / DSH_HOME 覆盖 | 生效 | 全部忽略 |
+| DSH_HOME | 设置值或默认 `~/.dsh` | 始终默认 `~/.dsh`（会话与凭据保持可见） |
+| 绑定地址 / 端口 / 工作目录 | 生效 | 生效 |
+
+> 注：home 层 `~/.dsh/cordis.patch.yml` 会叠加到包括安全模式在内的所有 profile（dsh 原生机制）；它不属于插件层，通常不是启动失败的元凶。
+
+进入安全模式的三种方式：
+
+- 控制中心「状态」页 → **安全模式重启 / Safe restart**；「服务器」菜单与托盘菜单有同款入口
+- 命令行直启：`"C:\Program Files\DSH Desktop\DSH Desktop.exe" --safe`（可做成「DSH Desktop 安全模式」桌面快捷方式）
+- **自动降级**：开启自动重启时，`dsh web` 连续 3 次自动重试仍失败 → 自动再试一次安全模式（设置页「自动重试用尽后降级至安全模式」默认开启）。降级会在控制中心显著提示，之后点「重启服务器」即恢复正常模式；安全模式自身失败不会再次降级，避免来回震荡。
+
+配套机制：**启动看门狗** —— 启动期间 dsh 连续 180 秒零输出且未就绪即视为卡死，按普通失败进入重试 / 降级链（首次安全模式引导的 pnpm 安装输出会持续重置计时，不会误杀）。
+
 ## 扩展性
 
 - **插件**：控制中心"插件"页即 `dsh plugin --profile web <pnpm args>` 的图形前端——`add / remove / update / outdated / ls / why`，安装声明了 `dsh.bundle` 的包会自动加入层叠。

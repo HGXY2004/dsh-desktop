@@ -12,9 +12,11 @@ const { listDistros } = require('./wsl');
 const settingsStore = require('./settings');
 const bootstrapMod = require('./bootstrap');
 const { DshServer } = require('./server');
+const { nextFailureAction, MAX_RETRIES } = require('./retry-policy');
 const ipcMod = require('./ipc');
 
 const SMOKE = process.argv.includes('--smoke');
+const SAFE_BOOT = process.argv.includes('--safe');
 
 let splashWindow = null;
 let mainWindow = null;
@@ -22,6 +24,8 @@ let tray = null;
 let pipelineRunning = false;
 let restartTimer = null;
 let restartAttempts = 0;
+let fellBack = false;        /* one auto-degradation per failure episode */
+let safeFromFallback = false; /* current safe session came from auto-degradation */
 let runtimeInfo = { dsh: null, node: null, pnpm: null };
 let resolvedDistro = '';
 
@@ -150,35 +154,62 @@ async function pipeline(opts = {}) {
     }
     logLine('[dsh-desktop] runtime ready: dsh ' + (result.info.dsh || '?') + ', node ' + (result.info.node || '?') + ', pnpm ' + (result.info.pnpm || '?'));
 
-    setPhase('starting-server', '正在启动 dsh web / starting dsh web');
-    await server.start(bootSettings);
+    setPhase('starting-server', opts.safeMode
+      ? '正在以安全模式启动纯净 dsh / starting pure dsh (safe mode)'
+      : '正在启动 dsh web / starting dsh web');
+    await server.start(bootSettings, { safeMode: !!opts.safeMode });
   } finally {
     pipelineRunning = false;
   }
 }
 
-async function restartServer() {
+async function restartServer(opts = {}) {
   restartAttempts = 0;
+  fellBack = false;
+  safeFromFallback = false;
   if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
   await server.stop();
-  await pipeline();
+  await pipeline(opts && opts.safeMode ? { safeMode: true } : {});
 }
 
 server.on('log', logLine);
 server.on('state', (s) => {
   ipcMod.send('dsh:server-state', s);
+  ipcMod.setStatus({ safeMode: !!s.safeMode, fallback: !!safeFromFallback });
   if (s.state === 'ready') {
     restartAttempts = 0;
+    fellBack = false;
     setPhase('ready', server.url);
+    if (server.safeMode) {
+      logLine('[dsh-desktop] safe mode ready' + (safeFromFallback ? ' (auto-degraded after repeated start failures)' : '') +
+        ' - restart the server to return to the normal profile');
+    }
     showMainWindow({ force: true });
   } else if (s.state === 'failed') {
-    setPhase('server-failed', s.reason || 'dsh web exited');
     const settings = settingsStore.load();
-    if (settings.autoRestart && restartAttempts < 3 && !SMOKE) {
-      restartAttempts += 1;
-      const delay = 3000 * restartAttempts;
-      logLine('[dsh-desktop] auto-restarting in ' + delay + 'ms (attempt ' + restartAttempts + '/3)');
-      restartTimer = setTimeout(() => { restartTimer = null; pipeline(); }, delay);
+    const plan = nextFailureAction({
+      autoRestart: settings.autoRestart,
+      safeFallback: settings.safeFallback,
+      attempts: restartAttempts,
+      safeMode: server.safeMode,
+      fellBack
+    });
+    if (plan.action === 'retry' && !SMOKE) {
+      restartAttempts = plan.attempt;
+      setPhase('server-failed', (s.reason || 'dsh web exited') + ' — ' + restartAttempts + '/' + MAX_RETRIES +
+        ' 次自动重试将在 ' + plan.delayMs + 'ms 后进行 / auto-restarting');
+      logLine('[dsh-desktop] auto-restarting in ' + plan.delayMs + 'ms (attempt ' + plan.attempt + '/' + MAX_RETRIES +
+        (server.safeMode ? ', safe mode' : '') + ')');
+      restartTimer = setTimeout(() => { restartTimer = null; pipeline({ safeMode: server.safeMode }); }, plan.delayMs);
+    } else if (plan.action === 'fallback' && !SMOKE) {
+      fellBack = true;
+      safeFromFallback = true;
+      restartAttempts = 0;
+      logLine('[dsh-desktop] start failures persisted after auto-retries - degrading to safe mode (pure dsh profile)');
+      setPhase('safe-fallback', '多次启动失败，正在降级至安全模式（纯净 DSH）/ degrading to safe mode');
+      restartTimer = setTimeout(() => { restartTimer = null; pipeline({ safeMode: true }); }, plan.delayMs);
+    } else {
+      setPhase('server-failed', s.reason || 'dsh web exited');
     }
   }
 });
@@ -201,6 +232,7 @@ function buildMenu() {
       label: '服务器(&S)',
       submenu: [
         { label: '重启 dsh web / Restart', click: () => restartServer() },
+        { label: '安全模式重启（纯净 DSH）/ Safe-mode restart', click: () => restartServer({ safeMode: true }) },
         { label: '停止 / Stop', click: () => server.stop() },
         { label: '打开 WSL 终端 / WSL terminal', click: () => ipcMod.openShell() }
       ]
@@ -245,6 +277,7 @@ function buildTray() {
     { label: '控制中心 / Control center', click: () => showControlCenter() },
     { type: 'separator' },
     { label: '重启服务器 / Restart server', click: () => restartServer() },
+    { label: '安全模式重启 / Safe-mode restart', click: () => restartServer({ safeMode: true }) },
     { type: 'separator' },
     { label: '退出 / Quit', click: () => app.quit() }
   ]));
@@ -280,7 +313,8 @@ if (!gotLock) {
     buildTray();
     createSplash();
     globalShortcut.register('CmdOrCtrl+Shift+C', () => showControlCenter());
-    pipeline();
+    if (SAFE_BOOT) logLine('[dsh-desktop] --safe: launching in safe mode (pure dsh profile)');
+    pipeline(SAFE_BOOT ? { safeMode: true } : {});
   });
 
   app.on('window-all-closed', () => {
@@ -300,12 +334,12 @@ function runSmoke() {
   const hardTimeout = setTimeout(() => { console.error('[smoke] TIMEOUT'); app.exit(2); }, 10 * 60 * 1000);
   server.on('state', (s) => {
     if (s.state === 'ready') {
-      console.log('[smoke] READY url=' + s.url);
+      console.log('[smoke] READY url=' + s.url + (s.safeMode ? ' safeMode=true' : ''));
       clearTimeout(hardTimeout);
       setTimeout(() => { server.stop().finally(() => app.exit(0)); }, 3000);
     }
   });
-  pipeline().then(() => {
+  pipeline(SAFE_BOOT ? { safeMode: true } : {}).then(() => {
     const badPhases = ['need-wsl', 'bootstrap-failed', 'server-failed'];
     const check = setInterval(() => {
       const phase = ipcMod.getStatus().phase;

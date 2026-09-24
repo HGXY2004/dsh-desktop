@@ -10,6 +10,7 @@ const PHASES = {
   bootstrapping: ['正在准备 WSL2 运行时', 'warn'],
   'bootstrap-failed': ['运行时安装失败', 'err'],
   'starting-server': ['正在启动 dsh web', 'warn'],
+  'safe-fallback': ['正在降级至安全模式', 'warn'],
   ready: ['就绪', 'ok'],
   'server-failed': ['服务器异常', 'err']
 };
@@ -41,6 +42,20 @@ function applyStatus(status) {
   spin.classList.toggle('done', status.phase === 'ready' || status.phase === 'need-wsl' || String(status.phase).endsWith('failed'));
   $('need-wsl-box').classList.toggle('hidden', !(status.phase === 'need-wsl' || String(status.phase).endsWith('failed')));
   if (status.phase === 'need-wsl' || String(status.phase).endsWith('failed')) $('need-wsl-box').textContent = status.message || '';
+  const safe = !!status.safeMode;
+  $('safe-pill').classList.toggle('hidden', !safe);
+  const safeBox = $('safe-mode-box');
+  if (safe && status.phase === 'ready') {
+    safeBox.classList.remove('hidden');
+    safeBox.textContent = status.fallback
+      ? '已自动降级至安全模式：正常启动连续重试失败，当前运行纯净 DSH（profile desktop-safe，不含用户插件 / 额外参数 / 环境变量）。点击「重启服务器」可尝试恢复正常模式。'
+      : '当前以安全模式运行（纯净 DSH，profile desktop-safe）。点击「重启服务器」恢复正常模式。';
+  } else if (safe && status.phase === 'safe-fallback') {
+    safeBox.classList.remove('hidden');
+    safeBox.textContent = '正常启动多次失败，正在自动降级至安全模式（纯净 DSH）…';
+  } else {
+    safeBox.classList.add('hidden');
+  }
   const info = status.info || {};
   if (info.dsh || info.distro) {
     $('runtime-cards').classList.remove('hidden');
@@ -52,6 +67,7 @@ function applyStatus(status) {
 }
 api.onStatus(applyStatus);
 api.onServerState((s) => {
+  $('safe-pill').classList.toggle('hidden', !s.safeMode);
   const link = $('url-link');
   if (s.state === 'ready' && s.url) {
     link.textContent = s.url;
@@ -76,6 +92,7 @@ for (const btn of document.querySelectorAll('.tab')) {
 /* ---------- status actions ---------- */
 $('btn-retry').addEventListener('click', () => api.runBootstrap());
 $('btn-restart').addEventListener('click', () => { appendLog('[ui] restarting ...'); api.restartServer(); });
+$('btn-safe-restart').addEventListener('click', () => { appendLog('[ui] restarting in safe mode (pure dsh) ...'); api.restartServer({ safeMode: true }); });
 $('btn-open-main').addEventListener('click', () => api.showMainWindow());
 $('btn-open-browser').addEventListener('click', () => api.getStatus().then((s) => { if (s.url) api.openBrowser(s.url); }));
 $('btn-shell').addEventListener('click', () => api.openShell());
@@ -95,6 +112,7 @@ async function loadSettings() {
   $('s-port').value = String(currentSettings.fixedPort || 0);
   $('s-extraargs').value = currentSettings.extraArgs || '';
   $('s-autorestart').checked = !!currentSettings.autoRestart;
+  $('s-safefallback').checked = currentSettings.safeFallback !== false;
   $('s-env').value = Object.entries(currentSettings.extraEnv || {}).map(([k, v]) => k + '=' + v).join('\n');
   const detected = await api.listDistros();
   const sel = $('s-distro');
@@ -133,7 +151,8 @@ function collectSettings() {
     fixedPort: parseInt($('s-port').value, 10) || 0,
     extraArgs: $('s-extraargs').value.trim(),
     extraEnv: env,
-    autoRestart: $('s-autorestart').checked
+    autoRestart: $('s-autorestart').checked,
+    safeFallback: $('s-safefallback').checked
   };
 }
 $('btn-save').addEventListener('click', async () => {

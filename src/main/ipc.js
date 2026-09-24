@@ -131,12 +131,12 @@ function openShell() {
 function registerIpc(deps) {
   const { server, pipeline, restartServer, info, appVersion, getWindows, showMainWindow } = deps;
   setWindows(getWindows());
-  ipcMain.handle('status:get', () => ({ ...currentStatus, serverState: server.state, url: server.url, info: info() }));
+  ipcMain.handle('status:get', () => ({ ...currentStatus, serverState: server.state, url: server.url, safeMode: !!server.safeMode, info: info() }));
   ipcMain.handle('settings:get', () => settingsStore.load());
   ipcMain.handle('settings:save', (_e, patch) => settingsStore.save(patch));
   ipcMain.handle('distros:list', () => listDistros());
   ipcMain.handle('bootstrap:run', () => pipeline({ forceBootstrap: true }));
-  ipcMain.handle('server:restart', () => restartServer());
+  ipcMain.handle('server:restart', (_e, opts) => restartServer(opts && typeof opts === 'object' ? { safeMode: !!opts.safeMode } : {}));
   ipcMain.handle('server:stop', () => server.stop());
   /* dsh >= 0.1.5 manages profile plugins via `dsh plugin --profile web <pnpm args>`.
    * (The old `dsh --profile web <args>` form now BOOTS the web app with junk

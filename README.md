@@ -74,6 +74,28 @@ dsh's own layering is editable in the **Config** tab (or via `\\wsl.localhost\<d
 
 `dsh.profile.bundles -> profiles/web/cordis.patch.yml -> ~/.dsh/cordis.patch.yml -> --patch`
 
+## Safe mode & auto-fallback (1.1.0+)
+
+When a normal start breaks on user plugins / extra args / env vars, DSH Desktop can degrade to **safe mode**: dsh boots the dedicated pristine profile `desktop-safe` (auto-initialized from the shipped web template on first use, then reused idempotently).
+
+| | Normal | Safe mode |
+|---|---|---|
+| profile | `web` (all your plugin layers) | `desktop-safe` (official `dsh-base` + `dsh-web-app` bundles only) |
+| profile patch layer | `profiles/web/cordis.patch.yml` | `profiles/desktop-safe/cordis.patch.yml` (starts empty) |
+| extra args / extra env / DSH_HOME override | applied | all ignored |
+| DSH_HOME | setting or default `~/.dsh` | always the default `~/.dsh` (sessions & credentials stay visible) |
+| bind host / port / workspace | applied | applied |
+
+> Note: the home layer `~/.dsh/cordis.patch.yml` stacks onto every profile including safe mode (native dsh behavior); it is not a plugin layer and rarely the culprit.
+
+Three ways in:
+
+- Control center Status tab -> **Safe restart**; the Server menu and the tray menu have the same entry
+- Direct launch: `"C:\Program Files\DSH Desktop\DSH Desktop.exe" --safe` (make a "DSH Desktop (safe mode)" desktop shortcut)
+- **Auto-fallback**: with auto-restart enabled, 3 consecutive failed retries degrade once to safe mode (Settings -> "fall back to safe mode after retries", on by default). The control center flags the degradation and "Restart" returns to normal mode; a safe-mode server that itself fails never degrades again - no ping-pong.
+
+Related mechanism: a **startup watchdog** - 180s of total silence with no ready line counts as a hung start and feeds the normal retry/fallback chain (first-use pnpm install output keeps resetting the timer, so it is never killed by mistake).
+
 ## Extensibility
 
 - **Plugins**: the Plugins tab is a graphical front for `dsh plugin --profile web <pnpm args>` - `add / remove / update / outdated / ls / why`; packages declaring `dsh.bundle` join the layer stack automatically.
