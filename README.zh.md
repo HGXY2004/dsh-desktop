@@ -1,5 +1,7 @@
 # DSH Desktop
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 [English](README.md) | 中文
 
 > ⚠️ **特别声明**：**脚本小子纯 LLM Coding 的产物** —— 由 AI 对话驱动完成，无人工代码审查。
