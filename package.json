@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "description": "DeepSeek Harness desktop app for Windows 10/11 - powered by WSL2, zero-config bootstrap, full dsh configurability.",
   "author": "DSH Desktop contributors",
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.0",
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
